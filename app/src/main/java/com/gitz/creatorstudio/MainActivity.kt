@@ -16,7 +16,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.result.IntentSenderRequest
+
 import androidx.activity.ComponentActivity
 import androidx.activity.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
