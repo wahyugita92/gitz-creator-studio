@@ -2,6 +2,8 @@
 package com.gitz.creatorstudio
 
 import android.os.Bundle
+import android.app.AlertDialog
+import com.google.android.gms.auth.api.identity.ClearTokenRequest
 import android.os.Handler
 import android.os.Looper
 import android.graphics.BitmapFactory
@@ -241,7 +243,69 @@ class MainActivity : ComponentActivity() {
         loadChannelData(token)
     }
 
-    // CHANNEL
+    // LOGOUT
+
+private fun confirmLogout() {
+    AlertDialog.Builder(this)
+        .setTitle("Logout dari YouTube?")
+        .setMessage("Sesi aplikasi dan data channel akan dibersihkan.")
+        .setNegativeButton("Batal", null)
+        .setPositiveButton("Logout") { _, _ ->
+            performLogout()
+        }
+        .show()
+}
+
+private fun performLogout() {
+    val oldToken = accessToken
+
+    accessToken = null
+    isConnected = false
+
+    channelInfo = null
+    channelError = null
+    isLoadingChannel = false
+
+    analyticsInfo = null
+    analyticsError = null
+    isLoadingAnalytics = false
+
+    videoList = null
+    videoError = null
+    isLoadingVideos = false
+    selectedVideo = null
+
+    countries = null
+    countryError = null
+    countryLoading = false
+
+    videoCountries = null
+    videoCountryError = null
+    videoCountryLoading = false
+
+    retention = null
+    retentionError = null
+    retentionLoading = false
+
+    bestDays = null
+    bestDaysError = null
+    bestDaysLoading = false
+
+    metadataSaving = false
+
+    showPage("Home")
+
+    if (!oldToken.isNullOrBlank()) {
+        Identity.getAuthorizationClient(this)
+            .clearToken(
+                ClearTokenRequest.builder()
+                    .setToken(oldToken)
+                    .build()
+            )
+    }
+
+    message("Berhasil logout dari Gitz Creator Studio.")
+}
 
     private fun loadChannelData(token: String) {
         isLoadingChannel = true
@@ -902,7 +966,16 @@ class MainActivity : ComponentActivity() {
         )
 
         content.addView(space(20))
-        content.addView(text("Gitz Creator Studio • v0.3.0", 12, muted, false))
+content.addView(text("Gitz Creator Studio • v0.3.0", 12, muted, false))
+
+if (isConnected) {
+    content.addView(space(14))
+    content.addView(
+        actionButton("Logout dari YouTube") {
+            confirmLogout()
+        }
+    )
+}
     }
 
     // CONTENT
