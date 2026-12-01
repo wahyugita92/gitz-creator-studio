@@ -11,12 +11,15 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+
 import androidx.activity.ComponentActivity
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
+
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -34,9 +37,14 @@ class MainActivity : ComponentActivity() {
 
     private var accessToken: String? = null
     private var isConnected = false
+
     private var isLoadingChannel = false
     private var channelInfo: YouTubeApi.ChannelInfo? = null
     private var channelError: String? = null
+
+    private var isLoadingAnalytics = false
+    private var analyticsInfo: YouTubeApi.AnalyticsInfo? = null
+    private var analyticsError: String? = null
 
     companion object {
         private const val YOUTUBE_READONLY =
@@ -176,9 +184,14 @@ class MainActivity : ComponentActivity() {
 
         accessToken = token
         isConnected = true
+
         channelInfo = null
         channelError = null
         isLoadingChannel = true
+
+        analyticsInfo = null
+        analyticsError = null
+        isLoadingAnalytics = false
 
         showPage("Home")
         message("Izin berhasil! Sedang mengambil data channel...")
@@ -220,6 +233,52 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // YOUTUBE ANALYTICS API
+
+    private fun loadAnalyticsData() {
+        val token = accessToken
+
+        if (token.isNullOrBlank()) {
+            message("Hubungkan akun YouTube terlebih dahulu.")
+            return
+        }
+
+        isLoadingAnalytics = true
+        analyticsError = null
+
+        showPage("Analytics")
+        message("Sedang mengambil data Analytics...")
+
+        YouTubeApi.fetchAnalytics(token) { result ->
+
+            isLoadingAnalytics = false
+
+            result.onSuccess { info ->
+                analyticsInfo = info
+                analyticsError = null
+
+                if (currentPage == "Analytics") {
+                    showPage("Analytics")
+                }
+
+                message("Data Analytics berhasil dimuat!")
+
+            }.onFailure { error ->
+                analyticsInfo = null
+                analyticsError = error.localizedMessage
+                    ?: "Gagal mengambil data Analytics"
+
+                if (currentPage == "Analytics") {
+                    showPage("Analytics")
+                }
+
+                message("Analytics gagal: $analyticsError")
+            }
+        }
+    }
+
+    // NUMBER FORMATTING
+
     private fun formatNumber(value: String): String {
         val number = value.toLongOrNull() ?: return value
 
@@ -228,11 +287,39 @@ class MainActivity : ComponentActivity() {
         ).format(number)
     }
 
+    private fun formatHours(minutes: String): String {
+        val value = minutes.toDoubleOrNull() ?: return minutes
+
+        val hours = value / 60.0
+
+        return String.format(
+            Locale("id", "ID"),
+            "%.1f jam",
+            hours
+        )
+    }
+
+    private fun formatDuration(seconds: String): String {
+        val value = seconds.toDoubleOrNull() ?: return seconds
+
+        val totalSeconds = value.toInt()
+        val minutes = totalSeconds / 60
+        val remainingSeconds = totalSeconds % 60
+
+        return String.format(
+            Locale("id", "ID"),
+            "%d:%02d",
+            minutes,
+            remainingSeconds
+        )
+    }
+
     // HOME
 
     private fun showHome() {
         content.addView(text("GITZ CREATOR STUDIO", 12, red, true))
         content.addView(text("Dashboard", 28, white, true))
+
         content.addView(
             text("Ringkasan channel YouTube kamu", 14, muted, false)
         )
@@ -382,57 +469,151 @@ class MainActivity : ComponentActivity() {
 
         content.addView(space(18))
 
-        content.addView(infoPanel(
-            "Daftar video akan muncul di sini setelah integrasi YouTube Data API."
-        ))
+        content.addView(
+            infoPanel(
+                "Daftar video akan muncul di sini setelah integrasi YouTube Data API."
+            )
+        )
 
         content.addView(space(12))
 
-        content.addView(actionCard(
-            "Video",
-            "Melihat daftar video dan status publikasi"
-        ))
+        content.addView(
+            actionCard(
+                "Video",
+                "Melihat daftar video dan status publikasi"
+            )
+        )
 
-        content.addView(actionCard(
-            "Performa video",
-            "Melihat jumlah views dan engagement setiap video"
-        ))
+        content.addView(
+            actionCard(
+                "Performa video",
+                "Melihat jumlah views dan engagement setiap video"
+            )
+        )
     }
 
     // ANALYTICS
 
     private fun showAnalytics() {
-        pageHeader("Analytics", "Statistik performa channel")
+        pageHeader(
+            "Analytics",
+            "Statistik performa channel • 28 hari terakhir"
+        )
 
         content.addView(space(18))
 
-        content.addView(metricCard(
-            "Total views",
-            channelInfo?.let { formatNumber(it.views) } ?: "—",
-            "Total penayangan"
-        ), LinearLayout.LayoutParams(-1, dp(100)))
+        val refreshButton = Button(this).apply {
+            text = when {
+                isLoadingAnalytics -> "Mengambil data..."
+                analyticsInfo != null -> "Perbarui Analytics"
+                else -> "Ambil Data Analytics"
+            }
+
+            isEnabled = !isLoadingAnalytics
+            setTextColor(white)
+            setBackgroundColor(red)
+
+            setOnClickListener {
+                loadAnalyticsData()
+            }
+        }
+
+        content.addView(
+            refreshButton,
+            LinearLayout.LayoutParams(-1, dp(50))
+        )
+
+        content.addView(space(16))
+
+        if (!isConnected || accessToken.isNullOrBlank()) {
+            content.addView(
+                infoPanel(
+                    "Hubungkan akun YouTube melalui halaman Home terlebih dahulu untuk mengambil data Analytics."
+                )
+            )
+            return
+        }
+
+        if (isLoadingAnalytics) {
+            content.addView(
+                infoPanel(
+                    "Sedang mengambil laporan Analytics dari YouTube. Mohon tunggu..."
+                )
+            )
+            return
+        }
+
+        if (analyticsError != null) {
+            content.addView(
+                infoPanel(
+                    "Gagal mengambil data Analytics:\n\n$analyticsError\n\n" +
+                    "Periksa izin akun dan koneksi internet, lalu coba lagi."
+                )
+            )
+            return
+        }
+
+        val info = analyticsInfo
+
+        if (info == null) {
+            content.addView(
+                infoPanel(
+                    "Tekan tombol Ambil Data Analytics untuk mengambil laporan channel selama 28 hari terakhir."
+                )
+            )
+            return
+        }
+
+        content.addView(
+            metricCard(
+                "Views",
+                formatNumber(info.views),
+                "Penayangan dalam 28 hari"
+            ),
+            LinearLayout.LayoutParams(-1, dp(105))
+        )
 
         content.addView(space(10))
 
-        content.addView(metricCard(
-            "Subscribers",
-            channelInfo?.let { formatNumber(it.subscribers) } ?: "—",
-            "Jumlah subscriber"
-        ), LinearLayout.LayoutParams(-1, dp(100)))
+        content.addView(
+            metricCard(
+                "Watch time",
+                formatHours(info.watchMinutes),
+                "Total waktu tonton"
+            ),
+            LinearLayout.LayoutParams(-1, dp(105))
+        )
 
         content.addView(space(10))
 
-        content.addView(metricCard(
-            "Video",
-            channelInfo?.let { formatNumber(it.videos) } ?: "—",
-            "Total konten"
-        ), LinearLayout.LayoutParams(-1, dp(100)))
+        content.addView(
+            metricCard(
+                "Average view duration",
+                formatDuration(info.averageViewDuration),
+                "Rata-rata durasi tontonan"
+            ),
+            LinearLayout.LayoutParams(-1, dp(105))
+        )
+
+        content.addView(space(10))
+
+        content.addView(
+            metricCard(
+                "Subscribers gained",
+                formatNumber(info.subscribersGained),
+                "Subscriber yang diperoleh"
+            ),
+            LinearLayout.LayoutParams(-1, dp(105))
+        )
 
         content.addView(space(18))
 
-        content.addView(infoPanel(
-            "Data di atas berasal dari YouTube Data API. Grafik Analytics akan dibuat pada tahap berikutnya."
-        ))
+        content.addView(
+            infoPanel(
+                "Laporan diambil langsung dari YouTube Analytics API. " +
+                "Periode: 28 hari terakhir. Data dapat mengalami keterlambatan pembaruan dari YouTube."
+            )
+        )
     }
 
     // COMMENTS
@@ -442,21 +623,27 @@ class MainActivity : ComponentActivity() {
 
         content.addView(space(18))
 
-        content.addView(infoPanel(
-            "Belum ada komentar yang ditampilkan."
-        ))
+        content.addView(
+            infoPanel(
+                "Belum ada komentar yang ditampilkan."
+            )
+        )
 
         content.addView(space(12))
 
-        content.addView(actionCard(
-            "Semua komentar",
-            "Melihat komentar dari seluruh video"
-        ))
+        content.addView(
+            actionCard(
+                "Semua komentar",
+                "Melihat komentar dari seluruh video"
+            )
+        )
 
-        content.addView(actionCard(
-            "Belum dibalas",
-            "Menemukan komentar yang membutuhkan balasan"
-        ))
+        content.addView(
+            actionCard(
+                "Belum dibalas",
+                "Menemukan komentar yang membutuhkan balasan"
+            )
+        )
     }
 
     // UI HELPERS
@@ -501,7 +688,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun actionCard(title: String, subtitle: String): View {
+    private fun actionCard(
+        title: String,
+        subtitle: String
+    ): View {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(15), dp(16), dp(15))
@@ -510,6 +700,7 @@ class MainActivity : ComponentActivity() {
             addView(text(title, 16, white, true))
             addView(space(5))
             addView(text(subtitle, 12, muted, false))
+
         }.also {
             val params = LinearLayout.LayoutParams(-1, -2)
             params.bottomMargin = dp(10)
