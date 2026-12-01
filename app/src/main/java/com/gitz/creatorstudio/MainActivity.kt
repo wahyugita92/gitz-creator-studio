@@ -1,3 +1,4 @@
+
 package com.gitz.creatorstudio
 
 import android.app.Activity
@@ -10,19 +11,26 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 
 class MainActivity : Activity() {
+
     private val bg = Color.rgb(16, 19, 24)
     private val panel = Color.rgb(29, 35, 43)
     private val muted = Color.rgb(164, 174, 187)
     private val white = Color.WHITE
     private val red = Color.rgb(229, 57, 53)
+
+    private var currentPage = "Home"
     private lateinit var content: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        showDashboard()
+        showPage(currentPage)
     }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
 
     private fun baseLayout(): LinearLayout {
         return LinearLayout(this).apply {
@@ -32,74 +40,244 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showDashboard() {
+    private fun showPage(page: String) {
+        currentPage = page
+
         val root = baseLayout()
         val scroll = ScrollView(this)
-        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        content.addView(text("GITZ CREATOR STUDIO", 12, red, true).apply {
-            letterSpacing = 0.12f
-        })
-        content.addView(text("Dashboard", 28, white, true).apply {
-            setPadding(0, dp(7), 0, dp(4))
-        })
-        content.addView(text("Ringkasan channel YouTube kamu", 14, muted, false))
+        when (page) {
+            "Home" -> showHome()
+            "Content" -> showContent()
+            "Analytics" -> showAnalytics()
+            "Comments" -> showComments()
+        }
+
+        root.addView(
+            bottomNav(),
+            LinearLayout.LayoutParams(-1, dp(58))
+        )
+
+        setContentView(root)
+    }
+
+    private fun showHome() {
+        content.addView(
+            text("GITZ CREATOR STUDIO", 12, red, true)
+        )
+
+        content.addView(
+            text("Dashboard", 28, white, true)
+        )
+
+        content.addView(
+            text("Ringkasan channel YouTube kamu", 14, muted, false)
+        )
+
         content.addView(space(18))
 
         val login = Button(this).apply {
             text = "Hubungkan channel YouTube"
             setTextColor(white)
             setBackgroundColor(red)
-            textSize = 14f
             setOnClickListener {
-                showMessage("Login Google dan koneksi YouTube API akan ditambahkan pada tahap integrasi berikutnya.")
+                message("Fitur koneksi YouTube akan dibuat pada tahap berikutnya.")
             }
         }
+
         content.addView(login, LinearLayout.LayoutParams(-1, dp(50)))
         content.addView(space(18))
 
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(metricCard("Subscribers", "—", "Menunggu koneksi"), LinearLayout.LayoutParams(0, dp(112), 1f))
+        val row1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        row1.addView(
+            metricCard("Subscribers", "—", "Menunggu koneksi"),
+            LinearLayout.LayoutParams(0, dp(112), 1f)
+        )
+
         row1.addView(spaceWidth(10))
-        row1.addView(metricCard("Views", "—", "28 hari terakhir"), LinearLayout.LayoutParams(0, dp(112), 1f))
+
+        row1.addView(
+            metricCard("Views", "—", "28 hari terakhir"),
+            LinearLayout.LayoutParams(0, dp(112), 1f)
+        )
+
         content.addView(row1)
         content.addView(space(10))
 
-        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row2.addView(metricCard("Watch time", "—", "Jam"), LinearLayout.LayoutParams(0, dp(112), 1f))
+        val row2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        row2.addView(
+            metricCard("Watch time", "—", "Jam"),
+            LinearLayout.LayoutParams(0, dp(112), 1f)
+        )
+
         row2.addView(spaceWidth(10))
-        row2.addView(metricCard("Video", "—", "Total konten"), LinearLayout.LayoutParams(0, dp(112), 1f))
+
+        row2.addView(
+            metricCard("Video", "—", "Total konten"),
+            LinearLayout.LayoutParams(0, dp(112), 1f)
+        )
+
         content.addView(row2)
         content.addView(space(20))
 
         content.addView(text("Aktivitas channel", 18, white, true))
         content.addView(space(8))
-        val empty = TextView(this).apply {
-            text = "Belum ada data. Hubungkan channel untuk mulai melihat statistik."
+
+        content.addView(infoPanel(
+            "Belum ada data. Hubungkan channel untuk mulai melihat statistik."
+        ))
+
+        content.addView(space(20))
+        content.addView(text("Gitz Creator Studio • v0.2.0", 12, muted, false))
+    }
+
+    private fun showContent() {
+        pageHeader("Content", "Kelola dan pantau video YouTube kamu")
+
+        content.addView(space(18))
+
+        content.addView(infoPanel(
+            "Daftar video akan muncul di sini setelah akun YouTube terhubung."
+        ))
+
+        content.addView(space(12))
+
+        content.addView(actionCard(
+            "Video",
+            "Melihat daftar video dan status publikasi"
+        ))
+
+        content.addView(actionCard(
+            "Performa video",
+            "Melihat jumlah views dan engagement setiap video"
+        ))
+    }
+
+    private fun showAnalytics() {
+        pageHeader("Analytics", "Statistik performa channel")
+
+        content.addView(space(18))
+
+        content.addView(metricCard(
+            "Total views", "—", "Menunggu koneksi"
+        ), LinearLayout.LayoutParams(-1, dp(100)))
+
+        content.addView(space(10))
+
+        content.addView(metricCard(
+            "Subscribers", "—", "Pertumbuhan subscriber"
+        ), LinearLayout.LayoutParams(-1, dp(100)))
+
+        content.addView(space(10))
+
+        content.addView(metricCard(
+            "Watch time", "—", "Total jam tayang"
+        ), LinearLayout.LayoutParams(-1, dp(100)))
+
+        content.addView(space(18))
+
+        content.addView(infoPanel(
+            "Grafik dan laporan analitik akan tersedia setelah integrasi YouTube Analytics API."
+        ))
+    }
+
+    private fun showComments() {
+        pageHeader("Comments", "Kelola komentar penonton")
+
+        content.addView(space(18))
+
+        content.addView(infoPanel(
+            "Belum ada komentar yang ditampilkan."
+        ))
+
+        content.addView(space(12))
+
+        content.addView(actionCard(
+            "Semua komentar",
+            "Melihat komentar dari seluruh video"
+        ))
+
+        content.addView(actionCard(
+            "Belum dibalas",
+            "Menemukan komentar yang membutuhkan balasan"
+        ))
+    }
+
+    private fun pageHeader(title: String, subtitle: String) {
+        content.addView(
+            text("GITZ CREATOR STUDIO", 12, red, true)
+        )
+
+        content.addView(space(7))
+
+        content.addView(
+            text(title, 28, white, true)
+        )
+
+        content.addView(
+            text(subtitle, 14, muted, false)
+        )
+    }
+
+    private fun metricCard(
+        title: String,
+        value: String,
+        subtitle: String
+    ): View {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(13), dp(10), dp(10))
+            setBackgroundColor(panel)
+
+            addView(text(title, 13, muted, false))
+
+            addView(
+                text(value, 25, white, true).apply {
+                    setPadding(0, dp(5), 0, dp(1))
+                }
+            )
+
+            addView(text(subtitle, 11, muted, false))
+        }
+    }
+
+    private fun infoPanel(message: String): View {
+        return TextView(this).apply {
+            text = message
             textSize = 14f
             setTextColor(muted)
             gravity = Gravity.CENTER
             setPadding(dp(18), dp(28), dp(18), dp(28))
             setBackgroundColor(panel)
         }
-        content.addView(empty)
-        content.addView(space(20))
-        content.addView(text("Gitz Creator Studio  •  v0.1.0", 12, muted, false))
-
-        root.addView(bottomNav(), LinearLayout.LayoutParams(-1, dp(58)))
-        setContentView(root)
     }
 
-    private fun metricCard(title: String, value: String, subtitle: String): View {
+    private fun actionCard(title: String, subtitle: String): View {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(13), dp(10), dp(10))
+            setPadding(dp(16), dp(15), dp(16), dp(15))
             setBackgroundColor(panel)
-            addView(text(title, 13, muted, false))
-            addView(text(value, 25, white, true).apply { setPadding(0, dp(5), 0, dp(1)) })
-            addView(text(subtitle, 11, muted, false))
+
+            addView(text(title, 16, white, true))
+            addView(space(5))
+            addView(text(subtitle, 12, muted, false))
+        }.also {
+            val params = LinearLayout.LayoutParams(-1, -2)
+            params.bottomMargin = dp(10)
+            it.layoutParams = params
         }
     }
 
@@ -108,41 +286,77 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setBackgroundColor(panel)
-            listOf("Home", "Content", "Analytics", "Comments").forEachIndexed { index, label ->
-                val b = Button(this@MainActivity).apply {
-                    text = label
-                    textSize = 10f
-                    isAllCaps = false
-                    setTextColor(if (index == 0) red else muted)
-                    setBackgroundColor(Color.TRANSPARENT)
-                    setOnClickListener {
-                        showMessage("$label akan tersedia setelah modul fitur tersebut dibuat.")
+
+            listOf("Home", "Content", "Analytics", "Comments")
+                .forEach { label ->
+
+                    val button = Button(this@MainActivity).apply {
+                        text = label
+                        textSize = 10f
+                        isAllCaps = false
+
+                        setTextColor(
+                            if (currentPage == label) red else muted
+                        )
+
+                        setBackgroundColor(Color.TRANSPARENT)
+
+                        setOnClickListener {
+                            showPage(label)
+                        }
                     }
+
+                    addView(
+                        button,
+                        LinearLayout.LayoutParams(0, -1, 1f)
+                    )
                 }
-                addView(b, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+    }
+
+    private fun text(
+        value: String,
+        size: Int,
+        color: Int,
+        bold: Boolean
+    ): TextView {
+        return TextView(this).apply {
+            text = value
+            textSize = size.toFloat()
+            setTextColor(color)
+
+            if (bold) {
+                setTypeface(typeface, Typeface.BOLD)
             }
         }
     }
 
-    private fun text(value: String, size: Int, color: Int, bold: Boolean): TextView =
-        TextView(this).apply {
-            text = value
-            textSize = size.toFloat()
-            setTextColor(color)
-            if (bold) setTypeface(typeface, Typeface.BOLD)
+    private fun space(height: Int): View {
+        return View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(1, dp(height))
         }
-
-    private fun space(height: Int) = View(this).apply {
-        layoutParams = LinearLayout.LayoutParams(1, dp(height))
     }
 
-    private fun spaceWidth(width: Int) = View(this).apply {
-        layoutParams = LinearLayout.LayoutParams(dp(width), 1)
+    private fun spaceWidth(width: Int): View {
+        return View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(width), 1)
+        }
     }
 
-    private fun showMessage(message: String) {
-        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
+    private fun message(value: String) {
+        Toast.makeText(
+            this,
+            value,
+            Toast.LENGTH_LONG
+        ).show()
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    @Deprecated("Deprecated in Android API")
+    override fun onBackPressed() {
+        if (currentPage != "Home") {
+            showPage("Home")
+        } else {
+            super.onBackPressed()
+        }
+    }
 }
