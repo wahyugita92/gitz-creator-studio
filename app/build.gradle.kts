@@ -4,6 +4,16 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val signingStoreFile = System.getenv("KEYSTORE_PATH")
+val signingStorePassword = System.getenv("KEYSTORE_PASSWORD")
+val signingKeyAlias = System.getenv("KEY_ALIAS")
+val signingKeyPassword = System.getenv("KEY_PASSWORD")
+
+val hasSigning = !signingStoreFile.isNullOrBlank() &&
+        !signingStorePassword.isNullOrBlank() &&
+        !signingKeyAlias.isNullOrBlank() &&
+        !signingKeyPassword.isNullOrBlank()
+
 android {
     namespace = "com.gitz.creatorstudio"
     compileSdk = 35
@@ -14,6 +24,23 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+    }
+
+    signingConfigs {
+        create("permanent") {
+            storeFile = file(signingStoreFile ?: "keystore.jks")
+            storePassword = signingStorePassword ?: ""
+            keyAlias = signingKeyAlias ?: ""
+            keyPassword = signingKeyPassword ?: ""
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            if (hasSigning) {
+                signingConfig = signingConfigs.getByName("permanent")
+            }
+        }
     }
 
     compileOptions {
