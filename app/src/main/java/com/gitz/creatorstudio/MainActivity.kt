@@ -3,6 +3,8 @@ package com.gitz.creatorstudio
 
 import android.app.Activity
 import android.os.Bundle
+import android.content.Intent
+import android.content.IntentSender
 import android.graphics.Color
 import android.graphics.Typeface
 import android.view.Gravity
@@ -12,6 +14,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.Scope
 
 class MainActivity : Activity() {
 
@@ -23,6 +28,19 @@ class MainActivity : Activity() {
 
     private var currentPage = "Home"
     private lateinit var content: LinearLayout
+
+    private var accessToken: String? = null
+    private var isConnected = false
+
+    companion object {
+        private const val REQUEST_AUTHORIZATION = 1001
+
+        private const val YOUTUBE_READONLY =
+            "https://www.googleapis.com/auth/youtube.readonly"
+
+        private const val YOUTUBE_ANALYTICS_READONLY =
+            "https://www.googleapis.com/auth/yt-analytics.readonly"
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,15 +86,101 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
+    // GOOGLE AUTHORIZATION
+
+    private fun connectYouTube() {
+        val requestedScopes = listOf(
+            Scope(YOUTUBE_READONLY),
+            Scope(YOUTUBE_ANALYTICS_READONLY)
+        )
+
+        val request = AuthorizationRequest.builder()
+            .setRequestedScopes(requestedScopes)
+            .build()
+
+        Identity.getAuthorizationClient(this)
+            .authorize(request)
+            .addOnSuccessListener { result ->
+
+                if (result.hasResolution()) {
+                    try {
+                        val pendingIntent = result.pendingIntent
+
+                        if (pendingIntent != null) {
+                            startIntentSenderForResult(
+                                pendingIntent.intentSender,
+                                REQUEST_AUTHORIZATION,
+                                null,
+                                0,
+                                0,
+                                0
+                            )
+                        } else {
+                            message("Permintaan izin Google tidak tersedia.")
+                        }
+
+                    } catch (e: IntentSender.SendIntentException) {
+                        message("Gagal membuka izin Google: ${e.message}")
+                    }
+
+                } else {
+                    handleAuthorization(result.accessToken)
+                }
+            }
+            .addOnFailureListener { error ->
+                message(
+                    "Gagal meminta izin Google: " +
+                    (error.localizedMessage ?: "Kesalahan tidak diketahui")
+                )
+            }
+    }
+
+    private fun handleAuthorization(token: String?) {
+        if (token.isNullOrBlank()) {
+            message("Token akses tidak ditemukan. Silakan coba lagi.")
+            return
+        }
+
+        accessToken = token
+        isConnected = true
+
+        showPage("Home")
+        message("Izin akses YouTube berhasil diberikan!")
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?
+    ) {
+        super.onActivityResult(requestCode, resultCode, data)
+
+        if (requestCode == REQUEST_AUTHORIZATION) {
+            if (resultCode == RESULT_OK && data != null) {
+                try {
+                    val result = Identity.getAuthorizationClient(this)
+                        .getAuthorizationResultFromIntent(data)
+
+                    handleAuthorization(result.accessToken)
+
+                } catch (e: Exception) {
+                    message(
+                        "Otorisasi gagal: " +
+                        (e.localizedMessage ?: "Silakan coba lagi")
+                    )
+                }
+            } else {
+                message("Proses pemberian izin dibatalkan.")
+            }
+        }
+    }
+
+    // HOME
+
     private fun showHome() {
-        content.addView(
-            text("GITZ CREATOR STUDIO", 12, red, true)
-        )
-
-        content.addView(
-            text("Dashboard", 28, white, true)
-        )
-
+        content.addView(text("GITZ CREATOR STUDIO", 12, red, true))
+        content.addView(text("Dashboard", 28, white, true))
         content.addView(
             text("Ringkasan channel YouTube kamu", 14, muted, false)
         )
@@ -84,15 +188,34 @@ class MainActivity : Activity() {
         content.addView(space(18))
 
         val login = Button(this).apply {
-            text = "Hubungkan channel YouTube"
+            text = if (isConnected) {
+                "Perbarui izin YouTube"
+            } else {
+                "Hubungkan channel YouTube"
+            }
+
             setTextColor(white)
             setBackgroundColor(red)
+
             setOnClickListener {
-                message("Fitur koneksi YouTube akan dibuat pada tahap berikutnya.")
+                connectYouTube()
             }
         }
 
         content.addView(login, LinearLayout.LayoutParams(-1, dp(50)))
+
+        content.addView(space(8))
+
+        content.addView(
+            text(
+                if (isConnected) "Izin akses YouTube berhasil diberikan"
+                else "Belum terhubung",
+                12,
+                if (isConnected) Color.rgb(76, 175, 80) else muted,
+                false
+            )
+        )
+
         content.addView(space(18))
 
         val row1 = LinearLayout(this).apply {
@@ -100,7 +223,7 @@ class MainActivity : Activity() {
         }
 
         row1.addView(
-            metricCard("Subscribers", "—", "Menunggu koneksi"),
+            metricCard("Subscribers", "—", "Menunggu data API"),
             LinearLayout.LayoutParams(0, dp(112), 1f)
         )
 
@@ -136,13 +259,20 @@ class MainActivity : Activity() {
         content.addView(text("Aktivitas channel", 18, white, true))
         content.addView(space(8))
 
-        content.addView(infoPanel(
-            "Belum ada data. Hubungkan channel untuk mulai melihat statistik."
-        ))
+        content.addView(
+            infoPanel(
+                if (isConnected)
+                    "Izin diberikan. Pengambilan data channel akan dibuat pada tahap berikutnya."
+                else
+                    "Belum ada data. Hubungkan channel untuk mulai."
+            )
+        )
 
         content.addView(space(20))
         content.addView(text("Gitz Creator Studio • v0.2.0", 12, muted, false))
     }
+
+    // CONTENT
 
     private fun showContent() {
         pageHeader("Content", "Kelola dan pantau video YouTube kamu")
@@ -150,7 +280,7 @@ class MainActivity : Activity() {
         content.addView(space(18))
 
         content.addView(infoPanel(
-            "Daftar video akan muncul di sini setelah akun YouTube terhubung."
+            "Daftar video akan muncul di sini setelah integrasi YouTube Data API."
         ))
 
         content.addView(space(12))
@@ -166,13 +296,15 @@ class MainActivity : Activity() {
         ))
     }
 
+    // ANALYTICS
+
     private fun showAnalytics() {
         pageHeader("Analytics", "Statistik performa channel")
 
         content.addView(space(18))
 
         content.addView(metricCard(
-            "Total views", "—", "Menunggu koneksi"
+            "Total views", "—", "Menunggu data API"
         ), LinearLayout.LayoutParams(-1, dp(100)))
 
         content.addView(space(10))
@@ -190,9 +322,11 @@ class MainActivity : Activity() {
         content.addView(space(18))
 
         content.addView(infoPanel(
-            "Grafik dan laporan analitik akan tersedia setelah integrasi YouTube Analytics API."
+            "Grafik dan laporan akan tersedia setelah integrasi YouTube Analytics API."
         ))
     }
+
+    // COMMENTS
 
     private fun showComments() {
         pageHeader("Comments", "Kelola komentar penonton")
@@ -216,20 +350,13 @@ class MainActivity : Activity() {
         ))
     }
 
+    // UI HELPERS
+
     private fun pageHeader(title: String, subtitle: String) {
-        content.addView(
-            text("GITZ CREATOR STUDIO", 12, red, true)
-        )
-
+        content.addView(text("GITZ CREATOR STUDIO", 12, red, true))
         content.addView(space(7))
-
-        content.addView(
-            text(title, 28, white, true)
-        )
-
-        content.addView(
-            text(subtitle, 14, muted, false)
-        )
+        content.addView(text(title, 28, white, true))
+        content.addView(text(subtitle, 14, muted, false))
     }
 
     private fun metricCard(
@@ -344,11 +471,7 @@ class MainActivity : Activity() {
     }
 
     private fun message(value: String) {
-        Toast.makeText(
-            this,
-            value,
-            Toast.LENGTH_LONG
-        ).show()
+        Toast.makeText(this, value, Toast.LENGTH_LONG).show()
     }
 
     @Deprecated("Deprecated in Android API")
