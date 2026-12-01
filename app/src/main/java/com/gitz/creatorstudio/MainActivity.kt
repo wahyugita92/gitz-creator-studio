@@ -2,24 +2,31 @@
 package com.gitz.creatorstudio
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
+import android.net.Uri
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
 import androidx.activity.ComponentActivity
-import androidx.activity.result.IntentSenderRequest
+import androidx.activity.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
 
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -45,6 +52,12 @@ class MainActivity : ComponentActivity() {
     private var isLoadingAnalytics = false
     private var analyticsInfo: YouTubeApi.AnalyticsInfo? = null
     private var analyticsError: String? = null
+
+    // CONTENT DATA
+    private var videoList: List<YouTubeApi.VideoInfo>? = null
+    private var isLoadingVideos = false
+    private var videoError: String? = null
+    private var selectedVideo: YouTubeApi.VideoInfo? = null
 
     companion object {
         private const val YOUTUBE_READONLY =
@@ -115,6 +128,7 @@ class MainActivity : ComponentActivity() {
         when (page) {
             "Home" -> showHome()
             "Content" -> showContent()
+            "VideoDetail" -> showVideoDetail()
             "Analytics" -> showAnalytics()
             "Comments" -> showComments()
         }
@@ -193,6 +207,11 @@ class MainActivity : ComponentActivity() {
         analyticsError = null
         isLoadingAnalytics = false
 
+        videoList = null
+        videoError = null
+        isLoadingVideos = false
+        selectedVideo = null
+
         showPage("Home")
         message("Izin berhasil! Sedang mengambil data channel...")
 
@@ -233,9 +252,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // YOUTUBE ANALYTICS API
+    // VIDEO LIST
 
-    private fun loadAnalyticsData() {
+    private fun loadVideos() {
         val token = accessToken
 
         if (token.isNullOrBlank()) {
@@ -243,41 +262,189 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        isLoadingAnalytics = true
-        analyticsError = null
+        if (isLoadingVideos) return
 
-        showPage("Analytics")
-        message("Sedang mengambil data Analytics...")
+        isLoadingVideos = true
+        videoError = null
 
-        YouTubeApi.fetchAnalytics(token) { result ->
+        showPage("Content")
 
-            isLoadingAnalytics = false
+        YouTubeApi.fetchMyVideos(token) { result ->
 
-            result.onSuccess { info ->
-                analyticsInfo = info
-                analyticsError = null
+            isLoadingVideos = false
 
-                if (currentPage == "Analytics") {
-                    showPage("Analytics")
+            result.onSuccess { videos ->
+                videoList = videos
+                videoError = null
+
+                if (currentPage == "Content") {
+                    showPage("Content")
                 }
 
-                message("Data Analytics berhasil dimuat!")
+                message("${videos.size} video berhasil dimuat!")
 
             }.onFailure { error ->
-                analyticsInfo = null
-                analyticsError = error.localizedMessage
-                    ?: "Gagal mengambil data Analytics"
+                videoError = error.localizedMessage
+                    ?: "Gagal mengambil daftar video"
 
-                if (currentPage == "Analytics") {
-                    showPage("Analytics")
+                if (currentPage == "Content") {
+                    showPage("Content")
                 }
 
-                message("Analytics gagal: $analyticsError")
+                message("Gagal mengambil video: $videoError")
             }
         }
     }
 
-    // NUMBER FORMATTING
+    // VIDEO DETAIL
+
+    private fun openVideoDetail(video: YouTubeApi.VideoInfo) {
+        selectedVideo = video
+        showPage("VideoDetail")
+    }
+
+    private fun showVideoDetail() {
+        val video = selectedVideo
+
+        if (video == null) {
+            pageHeader("Detail Video", "Informasi video")
+            content.addView(space(18))
+            content.addView(infoPanel("Video tidak ditemukan."))
+            return
+        }
+
+        pageHeader("Detail Video", "Informasi lengkap konten")
+
+        content.addView(space(18))
+
+        val thumbnail = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(205))
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackgroundColor(panel)
+        }
+
+        content.addView(thumbnail)
+        loadThumbnail(video.thumbnailUrl, thumbnail)
+
+        content.addView(space(14))
+
+        content.addView(
+            text(video.title, 20, white, true)
+        )
+
+        content.addView(space(8))
+
+        content.addView(
+            text(
+                "Video ID: ${video.videoId}",
+                11,
+                muted,
+                false
+            )
+        )
+
+        content.addView(space(18))
+
+        content.addView(text("Performa video", 18, white, true))
+        content.addView(space(10))
+
+        addDetailMetric("Views", formatNumber(video.views))
+        addDetailMetric("Likes", formatNumber(video.likes))
+        addDetailMetric("Komentar", formatNumber(video.comments))
+
+        content.addView(space(18))
+
+        content.addView(text("Informasi publikasi", 18, white, true))
+        content.addView(space(10))
+
+        content.addView(
+            infoPanel(
+                "Status: ${privacyLabel(video.privacyStatus)}\n\n" +
+                "Tanggal publikasi: ${formatPublishedDate(video.publishedAt)}"
+            )
+        )
+
+        content.addView(space(18))
+
+        content.addView(text("Deskripsi", 18, white, true))
+        content.addView(space(8))
+
+        content.addView(
+            infoPanel(
+                video.description.ifBlank {
+                    "Video ini tidak memiliki deskripsi."
+                }
+            )
+        )
+
+        content.addView(space(18))
+
+        val backButton = Button(this).apply {
+            text = "Kembali ke daftar video"
+            setTextColor(white)
+            setBackgroundColor(red)
+            setOnClickListener {
+                showPage("Content")
+            }
+        }
+
+        content.addView(
+            backButton,
+            LinearLayout.LayoutParams(-1, dp(50))
+        )
+    }
+
+    private fun addDetailMetric(title: String, value: String) {
+        content.addView(
+            metricCard(title, value, "Data dari YouTube"),
+            LinearLayout.LayoutParams(-1, dp(90))
+        )
+        content.addView(space(8))
+    }
+
+    // THUMBNAIL LOADER
+
+    private fun loadThumbnail(
+        imageUrl: String,
+        imageView: ImageView
+    ) {
+        if (imageUrl.isBlank()) return
+
+        imageView.tag = imageUrl
+
+        Thread {
+            var connection: HttpURLConnection? = null
+
+            try {
+                connection = URL(imageUrl)
+                    .openConnection() as HttpURLConnection
+
+                connection.connectTimeout = 10000
+                connection.readTimeout = 10000
+                connection.doInput = true
+                connection.connect()
+
+                val bitmap = connection.inputStream.use {
+                    BitmapFactory.decodeStream(it)
+                }
+
+                if (bitmap != null) {
+                    Handler(Looper.getMainLooper()).post {
+                        if (imageView.tag == imageUrl) {
+                            imageView.setImageBitmap(bitmap)
+                        }
+                    }
+                }
+
+            } catch (_: Exception) {
+                // Thumbnail gagal dimuat; halaman tetap dapat digunakan.
+            } finally {
+                connection?.disconnect()
+            }
+        }.start()
+    }
+
+    // FORMATTING
 
     private fun formatNumber(value: String): String {
         val number = value.toLongOrNull() ?: return value
@@ -312,6 +479,32 @@ class MainActivity : ComponentActivity() {
             minutes,
             remainingSeconds
         )
+    }
+
+    private fun formatPublishedDate(value: String): String {
+        if (value.isBlank()) return "Tidak tersedia"
+
+        return try {
+            val date = value.take(10)
+            val parts = date.split("-")
+
+            if (parts.size == 3) {
+                "${parts[2]}-${parts[1]}-${parts[0]}"
+            } else {
+                date
+            }
+        } catch (_: Exception) {
+            value
+        }
+    }
+
+    private fun privacyLabel(value: String): String {
+        return when (value.lowercase(Locale.ROOT)) {
+            "public" -> "Publik"
+            "private" -> "Privat"
+            "unlisted" -> "Tidak Publik"
+            else -> "Tidak diketahui"
+        }
     }
 
     // HOME
@@ -469,27 +662,144 @@ class MainActivity : ComponentActivity() {
 
         content.addView(space(18))
 
-        content.addView(
-            infoPanel(
-                "Daftar video akan muncul di sini setelah integrasi YouTube Data API."
+        if (!isConnected || accessToken.isNullOrBlank()) {
+            content.addView(
+                infoPanel(
+                    "Hubungkan akun YouTube melalui halaman Home terlebih dahulu untuk melihat daftar video."
+                )
             )
+            return
+        }
+
+        val refreshButton = Button(this).apply {
+            text = when {
+                isLoadingVideos -> "Mengambil video..."
+                videoList != null -> "Perbarui daftar video"
+                else -> "Ambil daftar video"
+            }
+
+            isEnabled = !isLoadingVideos
+            setTextColor(white)
+            setBackgroundColor(red)
+
+            setOnClickListener {
+                loadVideos()
+            }
+        }
+
+        content.addView(
+            refreshButton,
+            LinearLayout.LayoutParams(-1, dp(50))
+        )
+
+        content.addView(space(16))
+
+        if (isLoadingVideos) {
+            content.addView(
+                infoPanel("Sedang mengambil daftar video dari YouTube. Mohon tunggu...")
+            )
+            return
+        }
+
+        if (videoError != null) {
+            content.addView(
+                infoPanel(
+                    "Gagal mengambil video:\n\n$videoError\n\n" +
+                    "Silakan coba lagi."
+                )
+            )
+            return
+        }
+
+        val videos = videoList
+
+        if (videos == null) {
+            content.addView(
+                infoPanel(
+                    "Tekan tombol Ambil daftar video untuk menampilkan 20 video terbaru dari channel kamu."
+                )
+            )
+            return
+        }
+
+        if (videos.isEmpty()) {
+            content.addView(
+                infoPanel("Belum ada video yang dapat ditampilkan.")
+            )
+            return
+        }
+
+        content.addView(
+            text("${videos.size} video ditemukan", 16, white, true)
         )
 
         content.addView(space(12))
 
-        content.addView(
-            actionCard(
-                "Video",
-                "Melihat daftar video dan status publikasi"
+        videos.forEach { video ->
+            addVideoCard(video)
+        }
+    }
+
+    private fun addVideoCard(video: YouTubeApi.VideoInfo) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setBackgroundColor(panel)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                openVideoDetail(video)
+            }
+        }
+
+        val thumbnail = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(180))
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackgroundColor(bg)
+        }
+
+        card.addView(thumbnail)
+        loadThumbnail(video.thumbnailUrl, thumbnail)
+
+        card.addView(space(10))
+
+        card.addView(
+            text(video.title, 16, white, true)
+        )
+
+        card.addView(space(6))
+
+        card.addView(
+            text(
+                "${formatNumber(video.views)} views  •  " +
+                "${formatNumber(video.likes)} likes",
+                12,
+                muted,
+                false
             )
         )
 
-        content.addView(
-            actionCard(
-                "Performa video",
-                "Melihat jumlah views dan engagement setiap video"
+        card.addView(space(5))
+
+        card.addView(
+            text(
+                "Status: ${privacyLabel(video.privacyStatus)}",
+                12,
+                green,
+                false
             )
         )
+
+        card.addView(space(8))
+
+        card.addView(
+            text("Ketuk untuk melihat detail video →", 12, muted, false)
+        )
+
+        val params = LinearLayout.LayoutParams(-1, -2)
+        params.bottomMargin = dp(14)
+
+        content.addView(card, params)
     }
 
     // ANALYTICS
@@ -646,6 +956,50 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    // ANALYTICS DATA
+
+    private fun loadAnalyticsData() {
+        val token = accessToken
+
+        if (token.isNullOrBlank()) {
+            message("Hubungkan akun YouTube terlebih dahulu.")
+            return
+        }
+
+        isLoadingAnalytics = true
+        analyticsError = null
+
+        showPage("Analytics")
+        message("Sedang mengambil data Analytics...")
+
+        YouTubeApi.fetchAnalytics(token) { result ->
+
+            isLoadingAnalytics = false
+
+            result.onSuccess { info ->
+                analyticsInfo = info
+                analyticsError = null
+
+                if (currentPage == "Analytics") {
+                    showPage("Analytics")
+                }
+
+                message("Data Analytics berhasil dimuat!")
+
+            }.onFailure { error ->
+                analyticsInfo = null
+                analyticsError = error.localizedMessage
+                    ?: "Gagal mengambil data Analytics"
+
+                if (currentPage == "Analytics") {
+                    showPage("Analytics")
+                }
+
+                message("Analytics gagal: $analyticsError")
+            }
+        }
+    }
+
     // UI HELPERS
 
     private fun pageHeader(title: String, subtitle: String) {
@@ -728,6 +1082,8 @@ class MainActivity : ComponentActivity() {
 
                         setBackgroundColor(Color.TRANSPARENT)
 
+                        isEnabled = currentPage != "VideoDetail"
+
                         setOnClickListener {
                             showPage(label)
                         }
@@ -776,10 +1132,10 @@ class MainActivity : ComponentActivity() {
 
     @Deprecated("Deprecated in Android API")
     override fun onBackPressed() {
-        if (currentPage != "Home") {
-            showPage("Home")
-        } else {
-            super.onBackPressed()
+        when (currentPage) {
+            "VideoDetail" -> showPage("Content")
+            "Content", "Analytics", "Comments" -> showPage("Home")
+            else -> super.onBackPressed()
         }
     }
 }
