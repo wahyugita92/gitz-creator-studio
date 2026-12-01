@@ -25,6 +25,18 @@ object YouTubeApi {
         val subscribersGained: String
     )
 
+    data class VideoInfo(
+        val videoId: String,
+        val title: String,
+        val description: String,
+        val publishedAt: String,
+        val thumbnailUrl: String,
+        val views: String,
+        val likes: String,
+        val comments: String,
+        val privacyStatus: String
+    )
+
     fun fetchMyChannel(
         accessToken: String,
         callback: (Result<ChannelInfo>) -> Unit
@@ -117,7 +129,6 @@ object YouTubeApi {
             try {
                 val endDate = LocalDate.now()
                 val startDate = endDate.minusDays(27)
-
                 val formatter = DateTimeFormatter.ISO_LOCAL_DATE
 
                 val urlString =
@@ -165,12 +176,7 @@ object YouTubeApi {
                         subscribersGained = row.optString(3, "0")
                     )
                 } else {
-                    AnalyticsInfo(
-                        views = "0",
-                        watchMinutes = "0",
-                        averageViewDuration = "0",
-                        subscribersGained = "0"
-                    )
+                    AnalyticsInfo("0", "0", "0", "0")
                 }
 
                 Handler(Looper.getMainLooper()).post {
@@ -190,6 +196,172 @@ object YouTubeApi {
                 }
             } finally {
                 connection?.disconnect()
+            }
+        }.start()
+    }
+
+    fun fetchMyVideos(
+        accessToken: String,
+        callback: (Result<List<VideoInfo>>) -> Unit
+    ) {
+        Thread {
+            try {
+                fun requestJson(urlString: String): JSONObject {
+                    val connection =
+                        URL(urlString).openConnection() as HttpURLConnection
+
+                    try {
+                        connection.requestMethod = "GET"
+                        connection.connectTimeout = 15000
+                        connection.readTimeout = 15000
+                        connection.setRequestProperty(
+                            "Authorization",
+                            "Bearer $accessToken"
+                        )
+
+                        val status = connection.responseCode
+
+                        val response = if (status in 200..299) {
+                            connection.inputStream.bufferedReader().use {
+                                it.readText()
+                            }
+                        } else {
+                            connection.errorStream?.bufferedReader()?.use {
+                                it.readText()
+                            } ?: "HTTP $status"
+                        }
+
+                        if (status !in 200..299) {
+                            throw Exception(
+                                "YouTube API HTTP $status: $response"
+                            )
+                        }
+
+                        return JSONObject(response)
+                    } finally {
+                        connection.disconnect()
+                    }
+                }
+
+                // Ambil uploads playlist channel
+                val channelJson = requestJson(
+                    "https://www.googleapis.com/youtube/v3/channels" +
+                    "?part=contentDetails&mine=true"
+                )
+
+                val channelItems = channelJson.getJSONArray("items")
+
+                if (channelItems.length() == 0) {
+                    throw Exception("Channel tidak ditemukan.")
+                }
+
+                val uploadsPlaylistId = channelItems
+                    .getJSONObject(0)
+                    .getJSONObject("contentDetails")
+                    .getJSONObject("relatedPlaylists")
+                    .getString("uploads")
+
+                // Ambil 20 video terbaru
+                val playlistJson = requestJson(
+                    "https://www.googleapis.com/youtube/v3/playlistItems" +
+                    "?part=snippet,contentDetails" +
+                    "&playlistId=$uploadsPlaylistId" +
+                    "&maxResults=20"
+                )
+
+                val playlistItems = playlistJson.optJSONArray("items")
+                val videoIds = mutableListOf<String>()
+
+                if (playlistItems != null) {
+                    for (i in 0 until playlistItems.length()) {
+                        val item = playlistItems.getJSONObject(i)
+                        val videoId = item
+                            .getJSONObject("contentDetails")
+                            .optString("videoId")
+
+                        if (videoId.isNotBlank()) {
+                            videoIds.add(videoId)
+                        }
+                    }
+                }
+
+                if (videoIds.isEmpty()) {
+                    Handler(Looper.getMainLooper()).post {
+                        callback(Result.success(emptyList()))
+                    }
+                    return@Thread
+                }
+
+                // Ambil detail dan statistik video
+                val ids = videoIds.joinToString(",")
+
+                val videosJson = requestJson(
+                    "https://www.googleapis.com/youtube/v3/videos" +
+                    "?part=snippet,statistics,status" +
+                    "&id=$ids"
+                )
+
+                val videoItems = videosJson.optJSONArray("items")
+                val videoMap = mutableMapOf<String, JSONObject>()
+
+                if (videoItems != null) {
+                    for (i in 0 until videoItems.length()) {
+                        val item = videoItems.getJSONObject(i)
+                        videoMap[item.optString("id")] = item
+                    }
+                }
+
+                val videos = videoIds.mapNotNull { id ->
+                    val item = videoMap[id] ?: return@mapNotNull null
+
+                    val snippet = item.getJSONObject("snippet")
+                    val statistics = item.optJSONObject("statistics")
+                    val status = item.optJSONObject("status")
+                    val thumbnails = snippet.optJSONObject("thumbnails")
+
+                    val thumbnail =
+                        thumbnails?.optJSONObject("high")?.optString("url")
+                            ?.takeIf { !it.isNullOrBlank() }
+                            ?: thumbnails?.optJSONObject("medium")
+                                ?.optString("url")
+                            ?: thumbnails?.optJSONObject("default")
+                                ?.optString("url")
+                            ?: ""
+
+                    VideoInfo(
+                        videoId = id,
+                        title = snippet.optString("title", "Tanpa judul"),
+                        description = snippet.optString("description", ""),
+                        publishedAt = snippet.optString("publishedAt", ""),
+                        thumbnailUrl = thumbnail,
+                        views = statistics?.optString("viewCount", "0") ?: "0",
+                        likes = statistics?.optString(
+                            "likeCount", "Tidak tersedia"
+                        ) ?: "Tidak tersedia",
+                        comments = statistics?.optString(
+                            "commentCount", "Tidak tersedia"
+                        ) ?: "Tidak tersedia",
+                        privacyStatus = status?.optString(
+                            "privacyStatus", "unknown"
+                        ) ?: "unknown"
+                    )
+                }
+
+                Handler(Looper.getMainLooper()).post {
+                    callback(Result.success(videos))
+                }
+
+            } catch (e: Exception) {
+                Handler(Looper.getMainLooper()).post {
+                    callback(
+                        Result.failure(
+                            Exception(
+                                e.localizedMessage
+                                    ?: "Gagal mengambil daftar video"
+                            )
+                        )
+                    )
+                }
             }
         }.start()
     }
