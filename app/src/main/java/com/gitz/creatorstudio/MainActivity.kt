@@ -1,10 +1,8 @@
 
 package com.gitz.creatorstudio
 
-import android.app.Activity
 import android.os.Bundle
 import android.content.Intent
-import android.content.IntentSender
 import android.graphics.Color
 import android.graphics.Typeface
 import android.view.Gravity
@@ -14,11 +12,16 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+
+import androidx.activity.ComponentActivity
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
 
     private val bg = Color.rgb(16, 19, 24)
     private val panel = Color.rgb(29, 35, 43)
@@ -33,14 +36,41 @@ class MainActivity : Activity() {
     private var isConnected = false
 
     companion object {
-        private const val REQUEST_AUTHORIZATION = 1001
-
         private const val YOUTUBE_READONLY =
             "https://www.googleapis.com/auth/youtube.readonly"
 
         private const val YOUTUBE_ANALYTICS_READONLY =
             "https://www.googleapis.com/auth/yt-analytics.readonly"
     }
+
+    private val authorizationLauncher =
+        registerForActivityResult(
+            ActivityResultContracts.StartIntentSenderForResult()
+        ) { result ->
+
+            val data = result.data
+
+            if (data != null) {
+                try {
+                    val authorizationResult =
+                        Identity.getAuthorizationClient(this)
+                            .getAuthorizationResultFromIntent(data)
+
+                    handleAuthorization(authorizationResult.accessToken)
+
+                } catch (e: Exception) {
+                    message(
+                        "Gagal membaca hasil Google: " +
+                        (e.localizedMessage ?: "Kesalahan tidak diketahui")
+                    )
+                }
+            } else {
+                message(
+                    "Google tidak mengembalikan data izin. " +
+                    "Kode hasil: ${result.resultCode}"
+                )
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -103,24 +133,24 @@ class MainActivity : Activity() {
             .addOnSuccessListener { result ->
 
                 if (result.hasResolution()) {
-                    try {
-                        val pendingIntent = result.pendingIntent
+                    val pendingIntent = result.pendingIntent
 
-                        if (pendingIntent != null) {
-                            startIntentSenderForResult(
-                                pendingIntent.intentSender,
-                                REQUEST_AUTHORIZATION,
-                                null,
-                                0,
-                                0,
-                                0
+                    if (pendingIntent != null) {
+                        try {
+                            val intentRequest =
+                                IntentSenderRequest.Builder(
+                                    pendingIntent.intentSender
+                                ).build()
+
+                            authorizationLauncher.launch(intentRequest)
+
+                        } catch (e: Exception) {
+                            message(
+                                "Gagal membuka izin: ${e.localizedMessage}"
                             )
-                        } else {
-                            message("Permintaan izin Google tidak tersedia.")
                         }
-
-                    } catch (e: IntentSender.SendIntentException) {
-                        message("Gagal membuka izin Google: ${e.message}")
+                    } else {
+                        message("Permintaan izin Google tidak tersedia.")
                     }
 
                 } else {
@@ -146,34 +176,6 @@ class MainActivity : Activity() {
 
         showPage("Home")
         message("Izin akses YouTube berhasil diberikan!")
-    }
-
-    @Deprecated("Deprecated in Android API")
-    override fun onActivityResult(
-        requestCode: Int,
-        resultCode: Int,
-        data: Intent?
-    ) {
-        super.onActivityResult(requestCode, resultCode, data)
-
-        if (requestCode == REQUEST_AUTHORIZATION) {
-            if (resultCode == RESULT_OK && data != null) {
-                try {
-                    val result = Identity.getAuthorizationClient(this)
-                        .getAuthorizationResultFromIntent(data)
-
-                    handleAuthorization(result.accessToken)
-
-                } catch (e: Exception) {
-                    message(
-                        "Otorisasi gagal: " +
-                        (e.localizedMessage ?: "Silakan coba lagi")
-                    )
-                }
-            } else {
-                message("Proses pemberian izin dibatalkan.")
-            }
-        }
     }
 
     // HOME
