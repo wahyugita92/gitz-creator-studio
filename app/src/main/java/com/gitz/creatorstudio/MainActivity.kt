@@ -18,7 +18,7 @@ import android.widget.TextView
 import android.widget.Toast
 
 import androidx.activity.ComponentActivity
-import androidx.activity.IntentSenderRequest
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
@@ -53,7 +53,6 @@ class MainActivity : ComponentActivity() {
     private var analyticsInfo: YouTubeApi.AnalyticsInfo? = null
     private var analyticsError: String? = null
 
-    // CONTENT DATA
     private var videoList: List<YouTubeApi.VideoInfo>? = null
     private var isLoadingVideos = false
     private var videoError: String? = null
@@ -85,13 +84,13 @@ class MainActivity : ComponentActivity() {
                 } catch (e: Exception) {
                     message(
                         "Gagal membaca hasil Google: " +
-                        (e.localizedMessage ?: "Kesalahan tidak diketahui")
+                            (e.localizedMessage ?: "Kesalahan tidak diketahui")
                     )
                 }
             } else {
                 message(
                     "Google tidak mengembalikan data izin. " +
-                    "Kode hasil: ${result.resultCode}"
+                        "Kode hasil: ${result.resultCode}"
                 )
             }
         }
@@ -185,7 +184,7 @@ class MainActivity : ComponentActivity() {
             .addOnFailureListener { error ->
                 message(
                     "Gagal meminta izin Google: " +
-                    (error.localizedMessage ?: "Kesalahan tidak diketahui")
+                        (error.localizedMessage ?: "Kesalahan tidak diketahui")
                 )
             }
     }
@@ -328,23 +327,14 @@ class MainActivity : ComponentActivity() {
 
         content.addView(space(14))
 
-        content.addView(
-            text(video.title, 20, white, true)
-        )
-
+        content.addView(text(video.title, 20, white, true))
         content.addView(space(8))
 
         content.addView(
-            text(
-                "Video ID: ${video.videoId}",
-                11,
-                muted,
-                false
-            )
+            text("Video ID: ${video.videoId}", 11, muted, false)
         )
 
         content.addView(space(18))
-
         content.addView(text("Performa video", 18, white, true))
         content.addView(space(10))
 
@@ -353,19 +343,17 @@ class MainActivity : ComponentActivity() {
         addDetailMetric("Komentar", formatNumber(video.comments))
 
         content.addView(space(18))
-
         content.addView(text("Informasi publikasi", 18, white, true))
         content.addView(space(10))
 
         content.addView(
             infoPanel(
                 "Status: ${privacyLabel(video.privacyStatus)}\n\n" +
-                "Tanggal publikasi: ${formatPublishedDate(video.publishedAt)}"
+                    "Tanggal publikasi: ${formatPublishedDate(video.publishedAt)}"
             )
         )
 
         content.addView(space(18))
-
         content.addView(text("Deskripsi", 18, white, true))
         content.addView(space(8))
 
@@ -704,8 +692,7 @@ class MainActivity : ComponentActivity() {
         if (videoError != null) {
             content.addView(
                 infoPanel(
-                    "Gagal mengambil video:\n\n$videoError\n\n" +
-                    "Silakan coba lagi."
+                    "Gagal mengambil video:\n\n$videoError\n\nSilakan coba lagi."
                 )
             )
             return
@@ -762,17 +749,13 @@ class MainActivity : ComponentActivity() {
         loadThumbnail(video.thumbnailUrl, thumbnail)
 
         card.addView(space(10))
-
-        card.addView(
-            text(video.title, 16, white, true)
-        )
-
+        card.addView(text(video.title, 16, white, true))
         card.addView(space(6))
 
         card.addView(
             text(
                 "${formatNumber(video.views)} views  •  " +
-                "${formatNumber(video.likes)} likes",
+                    "${formatNumber(video.likes)} likes",
                 12,
                 muted,
                 false
@@ -791,10 +774,7 @@ class MainActivity : ComponentActivity() {
         )
 
         card.addView(space(8))
-
-        card.addView(
-            text("Ketuk untuk melihat detail video →", 12, muted, false)
-        )
+        card.addView(text("Ketuk untuk melihat detail video →", 12, muted, false))
 
         val params = LinearLayout.LayoutParams(-1, -2)
         params.bottomMargin = dp(14)
@@ -857,7 +837,7 @@ class MainActivity : ComponentActivity() {
             content.addView(
                 infoPanel(
                     "Gagal mengambil data Analytics:\n\n$analyticsError\n\n" +
-                    "Periksa izin akun dan koneksi internet, lalu coba lagi."
+                        "Periksa izin akun dan koneksi internet, lalu coba lagi."
                 )
             )
             return
@@ -921,7 +901,7 @@ class MainActivity : ComponentActivity() {
         content.addView(
             infoPanel(
                 "Laporan diambil langsung dari YouTube Analytics API. " +
-                "Periode: 28 hari terakhir. Data dapat mengalami keterlambatan pembaruan dari YouTube."
+                    "Periode: 28 hari terakhir. Data dapat mengalami keterlambatan pembaruan dari YouTube."
             )
         )
     }
@@ -934,9 +914,7 @@ class MainActivity : ComponentActivity() {
         content.addView(space(18))
 
         content.addView(
-            infoPanel(
-                "Belum ada komentar yang ditampilkan."
-            )
+            infoPanel("Belum ada komentar yang ditampilkan.")
         )
 
         content.addView(space(12))
