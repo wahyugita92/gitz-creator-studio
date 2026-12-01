@@ -1383,7 +1383,7 @@ class MainActivity : ComponentActivity() {
                     android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                     android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             } else {
-                singleLine = true
+                isSingleLine = true
                 inputType = android.text.InputType.TYPE_CLASS_TEXT
             }
 
