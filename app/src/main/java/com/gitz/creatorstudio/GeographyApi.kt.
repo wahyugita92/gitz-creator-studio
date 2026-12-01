@@ -46,9 +46,7 @@ object GeographyApi {
                     "&maxResults=10" +
                     videoFilter
 
-                connection = URL(urlString)
-                    .openConnection() as HttpURLConnection
-
+                connection = URL(urlString).openConnection() as HttpURLConnection
                 connection.requestMethod = "GET"
                 connection.connectTimeout = 20000
                 connection.readTimeout = 20000
@@ -60,19 +58,14 @@ object GeographyApi {
                 val status = connection.responseCode
 
                 val response = if (status in 200..299) {
-                    connection.inputStream.bufferedReader().use {
-                        it.readText()
-                    }
+                    connection.inputStream.bufferedReader().use { it.readText() }
                 } else {
-                    connection.errorStream?.bufferedReader()?.use {
-                        it.readText()
-                    } ?: "HTTP $status"
+                    connection.errorStream?.bufferedReader()?.use { it.readText() }
+                        ?: "HTTP $status"
                 }
 
                 if (status !in 200..299) {
-                    throw Exception(
-                        "Geography API HTTP $status: $response"
-                    )
+                    throw Exception("Geography API HTTP $status: $response")
                 }
 
                 val json = JSONObject(response)
