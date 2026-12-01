@@ -175,8 +175,9 @@ class MainActivity : ComponentActivity() {
         )
 
         val request = AuthorizationRequest.builder()
-            .setRequestedScopes(requestedScopes)
-            .build()
+    .setRequestedScopes(requestedScopes)
+    .setPrompt(AuthorizationRequest.Prompt.SELECT_ACCOUNT)
+    .build()
 
         Identity.getAuthorizationClient(this)
             .authorize(request)
