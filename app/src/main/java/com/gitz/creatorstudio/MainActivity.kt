@@ -2,7 +2,6 @@
 package com.gitz.creatorstudio
 
 import android.os.Bundle
-import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.view.Gravity
@@ -12,14 +11,14 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-
 import androidx.activity.ComponentActivity
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
+import java.text.NumberFormat
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
@@ -28,12 +27,16 @@ class MainActivity : ComponentActivity() {
     private val muted = Color.rgb(164, 174, 187)
     private val white = Color.WHITE
     private val red = Color.rgb(229, 57, 53)
+    private val green = Color.rgb(76, 175, 80)
 
     private var currentPage = "Home"
     private lateinit var content: LinearLayout
 
     private var accessToken: String? = null
     private var isConnected = false
+    private var isLoadingChannel = false
+    private var channelInfo: YouTubeApi.ChannelInfo? = null
+    private var channelError: String? = null
 
     companion object {
         private const val YOUTUBE_READONLY =
@@ -173,9 +176,56 @@ class MainActivity : ComponentActivity() {
 
         accessToken = token
         isConnected = true
+        channelInfo = null
+        channelError = null
+        isLoadingChannel = true
 
         showPage("Home")
-        message("Izin akses YouTube berhasil diberikan!")
+        message("Izin berhasil! Sedang mengambil data channel...")
+
+        loadChannelData(token)
+    }
+
+    // YOUTUBE DATA API
+
+    private fun loadChannelData(token: String) {
+        isLoadingChannel = true
+        channelError = null
+
+        YouTubeApi.fetchMyChannel(token) { result ->
+
+            isLoadingChannel = false
+
+            result.onSuccess { info ->
+                channelInfo = info
+                channelError = null
+
+                if (currentPage == "Home") {
+                    showPage("Home")
+                }
+
+                message("Data channel berhasil dimuat!")
+
+            }.onFailure { error ->
+                channelInfo = null
+                channelError = error.localizedMessage
+                    ?: "Gagal mengambil data channel"
+
+                if (currentPage == "Home") {
+                    showPage("Home")
+                }
+
+                message("Gagal mengambil data: $channelError")
+            }
+        }
+    }
+
+    private fun formatNumber(value: String): String {
+        val number = value.toLongOrNull() ?: return value
+
+        return NumberFormat.getNumberInstance(
+            Locale("id", "ID")
+        ).format(number)
     }
 
     // HOME
@@ -205,15 +255,38 @@ class MainActivity : ComponentActivity() {
         }
 
         content.addView(login, LinearLayout.LayoutParams(-1, dp(50)))
+        content.addView(space(10))
 
-        content.addView(space(8))
+        val info = channelInfo
 
         content.addView(
             text(
-                if (isConnected) "Izin akses YouTube berhasil diberikan"
-                else "Belum terhubung",
+                when {
+                    info != null -> info.title
+                    isLoadingChannel -> "Sedang mengambil data channel..."
+                    channelError != null -> "Gagal memuat channel"
+                    isConnected -> "Izin diberikan"
+                    else -> "Belum terhubung"
+                },
+                18,
+                if (info != null) white else muted,
+                true
+            )
+        )
+
+        content.addView(space(6))
+
+        content.addView(
+            text(
+                when {
+                    info != null -> "Channel YouTube berhasil terhubung"
+                    isLoadingChannel -> "Menghubungi YouTube Data API..."
+                    channelError != null -> channelError!!
+                    isConnected -> "Menunggu data channel"
+                    else -> "Hubungkan channel untuk mulai"
+                },
                 12,
-                if (isConnected) Color.rgb(76, 175, 80) else muted,
+                if (info != null) green else muted,
                 false
             )
         )
@@ -225,14 +298,22 @@ class MainActivity : ComponentActivity() {
         }
 
         row1.addView(
-            metricCard("Subscribers", "—", "Menunggu data API"),
+            metricCard(
+                "Subscribers",
+                info?.let { formatNumber(it.subscribers) } ?: "—",
+                if (info != null) "Subscriber channel" else "Menunggu data API"
+            ),
             LinearLayout.LayoutParams(0, dp(112), 1f)
         )
 
         row1.addView(spaceWidth(10))
 
         row1.addView(
-            metricCard("Views", "—", "28 hari terakhir"),
+            metricCard(
+                "Views",
+                info?.let { formatNumber(it.views) } ?: "—",
+                "Total penayangan"
+            ),
             LinearLayout.LayoutParams(0, dp(112), 1f)
         )
 
@@ -244,14 +325,22 @@ class MainActivity : ComponentActivity() {
         }
 
         row2.addView(
-            metricCard("Watch time", "—", "Jam"),
+            metricCard(
+                "Video",
+                info?.let { formatNumber(it.videos) } ?: "—",
+                "Total konten"
+            ),
             LinearLayout.LayoutParams(0, dp(112), 1f)
         )
 
         row2.addView(spaceWidth(10))
 
         row2.addView(
-            metricCard("Video", "—", "Total konten"),
+            metricCard(
+                "Status",
+                if (info != null) "Aktif" else "—",
+                if (info != null) "API terhubung" else "Menunggu"
+            ),
             LinearLayout.LayoutParams(0, dp(112), 1f)
         )
 
@@ -263,10 +352,22 @@ class MainActivity : ComponentActivity() {
 
         content.addView(
             infoPanel(
-                if (isConnected)
-                    "Izin diberikan. Pengambilan data channel akan dibuat pada tahap berikutnya."
-                else
-                    "Belum ada data. Hubungkan channel untuk mulai."
+                when {
+                    info != null ->
+                        "Data channel berhasil diambil langsung dari YouTube Data API."
+
+                    isLoadingChannel ->
+                        "Mohon tunggu. Aplikasi sedang mengambil informasi channel kamu."
+
+                    channelError != null ->
+                        "Terjadi masalah saat mengambil data. Periksa koneksi internet dan izin akun Google."
+
+                    isConnected ->
+                        "Izin sudah diberikan. Tekan Perbarui izin YouTube jika diperlukan."
+
+                    else ->
+                        "Belum ada data. Hubungkan channel untuk mulai."
+                }
             )
         )
 
@@ -306,25 +407,31 @@ class MainActivity : ComponentActivity() {
         content.addView(space(18))
 
         content.addView(metricCard(
-            "Total views", "—", "Menunggu data API"
+            "Total views",
+            channelInfo?.let { formatNumber(it.views) } ?: "—",
+            "Total penayangan"
         ), LinearLayout.LayoutParams(-1, dp(100)))
 
         content.addView(space(10))
 
         content.addView(metricCard(
-            "Subscribers", "—", "Pertumbuhan subscriber"
+            "Subscribers",
+            channelInfo?.let { formatNumber(it.subscribers) } ?: "—",
+            "Jumlah subscriber"
         ), LinearLayout.LayoutParams(-1, dp(100)))
 
         content.addView(space(10))
 
         content.addView(metricCard(
-            "Watch time", "—", "Total jam tayang"
+            "Video",
+            channelInfo?.let { formatNumber(it.videos) } ?: "—",
+            "Total konten"
         ), LinearLayout.LayoutParams(-1, dp(100)))
 
         content.addView(space(18))
 
         content.addView(infoPanel(
-            "Grafik dan laporan akan tersedia setelah integrasi YouTube Analytics API."
+            "Data di atas berasal dari YouTube Data API. Grafik Analytics akan dibuat pada tahap berikutnya."
         ))
     }
 
